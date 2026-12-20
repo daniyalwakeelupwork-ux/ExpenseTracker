@@ -1,0 +1,237 @@
+// EXPENSE TRACKER data model (MongoDB).
+//
+// MongoDB notes:
+// - There are no SQL migrations. Indexes are created with `npx prisma db push`.
+// - Prisma needs MongoDB to run as a replica set (it uses transactions).
+// - Relations and referential actions are enforced by Prisma, not the database.
+// - Money is stored as integer minor units (e.g. paisa/cents) because the
+//   MongoDB connector has no Decimal type and floats round incorrectly.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CONSUMER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+}
+
+enum PaymentMethod {
+  CASH
+  CREDIT_CARD
+  DEBIT_CARD
+  BANK_TRANSFER
+  DIGITAL_WALLET
+  OTHER
+}
+
+enum BudgetScope {
+  OVERALL
+  CATEGORY
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum NotificationType {
+  BUDGET_WARNING
+  BUDGET_EXCEEDED
+  MILESTONE
+  SYSTEM
+}
+
+enum AuditAction {
+  ADMIN_BOOTSTRAPPED
+  USER_BANNED
+  USER_UNBANNED
+  ROLE_CHANGED
+  CATEGORY_CREATED
+  CATEGORY_UPDATED
+  CATEGORY_DELETED
+}
+
+model User {
+  id                  String     @id @default(auto()) @map("_id") @db.ObjectId
+  name                String
+  /// Always stored lower-cased and trimmed.
+  email               String     @unique
+  emailVerified       DateTime?
+  image               String?
+  /// bcrypt hash. Never selected into anything sent to the client.
+  passwordHash        String
+  role                Role       @default(CONSUMER)
+  status              UserStatus @default(ACTIVE)
+  bannedAt            DateTime?
+  bannedReason        String?
+  /// Incremented to invalidate every existing session for this user.
+  sessionVersion      Int        @default(0)
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  /// ISO 4217 code used to format amounts.
+  currency            String     @default("PKR")
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  accounts      Account[]
+  categories    Category[]
+  expenses      Expense[]
+  budgets       Budget[]
+  notifications Notification[]
+  auditLogs     AuditLog[]     @relation("AuditActor")
+
+  @@index([role])
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// Auth.js-compatible account link, reserved for OAuth providers.
+/// Email/password sign-in uses encrypted JWT sessions, so no Session model is needed.
+model Account {
+  id                String  @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String  @db.ObjectId
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Shared system categories have `isSystem = true` and no owner.
+/// Custom categories belong to exactly one user.
+model Category {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  /// Lower-cased name used for case-insensitive uniqueness.
+  nameKey   String
+  color     String   @default("#306b51")
+  icon      String?
+  isSystem  Boolean  @default(false)
+  userId    String?  @db.ObjectId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+  budgets  Budget[]
+
+  @@unique([userId, nameKey])
+  @@index([isSystem])
+}
+
+model Expense {
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String        @db.ObjectId
+  title         String
+  /// Integer minor units (e.g. 1250 = 12.50).
+  amountMinor   Int
+  categoryId    String        @db.ObjectId
+  date          DateTime
+  paymentMethod PaymentMethod
+  notes         String?
+  /// Receipt stored on the local filesystem under a generated name.
+  receiptPath   String?
+  receiptName   String?
+  receiptMime   String?
+  receiptSize   Int?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, date])
+  @@index([userId, categoryId, date])
+  @@index([userId, paymentMethod])
+}
+
+model Budget {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String       @db.ObjectId
+  name        String
+  amountMinor Int
+  scope       BudgetScope
+  /// Required when scope = CATEGORY.
+  categoryId  String?      @db.ObjectId
+  period      BudgetPeriod
+  startDate   DateTime
+  /// Optional end; recurring budgets run until it (or indefinitely).
+  endDate     DateTime?
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@index([userId, isActive])
+  @@index([categoryId])
+}
+
+model Notification {
+  id        String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String           @db.ObjectId
+  type      NotificationType
+  title     String
+  message   String
+  budgetId  String?          @db.ObjectId
+  /// Start of the budget period the alert belongs to.
+  periodStart DateTime?
+  /// Threshold percentage that triggered the alert (80, 100).
+  threshold Int?
+  /// Unique per alert, e.g. "<budgetId>:<periodStart>:<threshold>", which
+  /// makes duplicate budget alerts impossible at the database level.
+  dedupeKey String           @unique
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budget Budget? @relation(fields: [budgetId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([budgetId])
+}
+
+model AuditLog {
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  actorId     String      @db.ObjectId
+  /// Snapshot so the log stays readable if the actor's email changes.
+  actorEmail  String
+  action      AuditAction
+  targetType  String
+  targetId    String?
+  targetLabel String?
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  actor User @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([action])
+}

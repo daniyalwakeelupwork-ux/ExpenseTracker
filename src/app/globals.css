@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   EXPENSE TRACKER design tokens
+   Warm paper neutrals, deep pine primary, restrained emerald accent.
+   ------------------------------------------------------------------ */
+@theme {
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  /* Neutrals */
+  --color-paper: #f6f4ee;
+  --color-paper-2: #efebe2;
+  --color-paper-3: #e7e2d6;
+  --color-surface: #ffffff;
+  --color-line: #e3ddd0;
+  --color-line-strong: #cfc7b6;
+  --color-ink: #1c201e;
+  --color-ink-2: #383d39;
+  --color-muted: #6a6e67;
+  --color-faint: #989a92;
+
+  /* Primary: pine */
+  --color-pine-50: #eef4f0;
+  --color-pine-100: #d7e6dd;
+  --color-pine-200: #afcbbb;
+  --color-pine-300: #80aa93;
+  --color-pine-400: #52876d;
+  --color-pine-500: #306b51;
+  --color-pine-600: #225741;
+  --color-pine-700: #1a4534;
+  --color-pine-800: #133729;
+  --color-pine-900: #0d281e;
+  --color-pine-950: #081a13;
+
+  /* Accent: emerald */
+  --color-accent: #23876a;
+  --color-accent-soft: #e2f1ea;
+
+  /* Semantic */
+  --color-positive: #2c7548;
+  --color-positive-soft: #e6f1e9;
+  --color-warning: #9c620e;
+  --color-warning-soft: #fbf0db;
+  --color-danger: #ad3f2c;
+  --color-danger-soft: #f8e5df;
+  --color-info: #2b4868;
+  --color-info-soft: #e5ebf2;
+
+  /* Charts: validated with the dataviz palette checks (chroma, CVD, contrast).
+     Amber sits below 3:1 on white, so it always ships with a text label. */
+  --color-chart-series: #2a8c6c;
+  --color-chart-series-soft: #d6ebe3;
+  --color-chart-warning: #d4930f;
+  --color-chart-danger: #c4392a;
+  --color-chart-grid: #ece8df;
+  --color-chart-track: #f1eee7;
+
+  /* Elevation */
+  --shadow-hairline: 0 1px 0 0 rgb(28 32 30 / 0.04);
+  --shadow-card: 0 1px 2px 0 rgb(28 32 30 / 0.04), 0 1px 1px 0 rgb(28 32 30 / 0.02);
+  --shadow-raised: 0 12px 32px -12px rgb(13 40 30 / 0.22), 0 2px 6px -1px rgb(13 40 30 / 0.08);
+  --shadow-focus: 0 0 0 3px rgb(35 135 106 / 0.22);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-rise-in: rise-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slide-in-left {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+
+  ::selection {
+    background: var(--color-pine-100);
+    color: var(--color-pine-900);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Figures in tables and summaries always align */
+  .tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  dialog::backdrop {
+    background: rgb(8 26 19 / 0.42);
+    backdrop-filter: blur(2px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
